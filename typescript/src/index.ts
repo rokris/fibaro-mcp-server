@@ -461,7 +461,7 @@ const tools: any[] = [
   {
     name: 'analyze_camera_snapshot',
     description:
-      'Capture a snapshot from a Fibaro IP camera and analyze it using local Ollama vision AI. Returns detailed description of what\'s visible in the image including people, objects, landscape, time of day, and weather conditions.',
+      'Capture a Fibaro IP camera snapshot and return it to the MCP client for analysis by its vision-capable model.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -474,39 +474,13 @@ const tools: any[] = [
           description:
             'Optional custom prompt for the vision model (default: detailed scene description)',
         },
-        model: {
-          type: 'string',
-          description: 'Ollama model to use (default: llama3.2-vision)',
-        },
       },
       required: ['device_id'],
     },
-    outputSchema: {
-      type: 'object',
-      properties: {
-        deviceId: { type: 'number' },
-        deviceName: { type: 'string' },
-        model: { type: 'string' },
-        cameraIP: { type: 'string' },
-        peopleCount: { type: 'number' },
-        people: { type: 'array' },
-        objects: { type: 'array' },
-        timeOfDay: { type: ['string', 'null'] },
-        weather: { type: ['string', 'null'] },
-        confidence: { type: ['number', 'null'] },
-        rawAnalysisText: { type: 'string' },
-      },
-    },
-    examples: [
-      {
-        input: { device_id: 341, prompt: 'Check the entrance camera for visitors' },
-        output: { deviceId: 341, deviceName: 'Entrance', model: 'llama3.2-vision', peopleCount: 0, people: [], objects: [], rawAnalysisText: 'No people visible.' },
-      },
-    ],
   },
   {
     name: 'get_home_status',
-    description: 'Get a summary of the home status including active devices, breached sensors, weather, and camera analyses.',
+    description: 'Get home status and camera snapshots for the MCP client to analyze with a vision-capable model.',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -534,60 +508,6 @@ function buildErrorContent(message: string, code = 'ERROR') {
   };
 }
 
-// Simple heuristic parser to extract basic facts from Ollama free-text analysis
-function parseCameraAnalysis(text: string) {
-  const lower = (text || '').toLowerCase();
-  const result: any = {
-    peopleCount: null,
-    people: [],
-    objects: [],
-    timeOfDay: null,
-    weather: null,
-  };
-
-  // People count
-  const peopleMatch = lower.match(/(\d+)\s+people|(\d+)\s+persons|(\d+)\s+people\b/);
-  if (peopleMatch) {
-    const num = Number(peopleMatch[1] || peopleMatch[2] || peopleMatch[3]);
-    if (!Number.isNaN(num)) result.peopleCount = num;
-  } else if (/no\s+(people|persons|person)\b/.test(lower) || /nobody|no one\b/.test(lower)) {
-    result.peopleCount = 0;
-  }
-
-  // Common objects
-  const objectKeywords = ['car', 'vehicle', 'bicycle', 'dog', 'cat', 'gate', 'person', 'people', 'truck', 'bike'];
-  objectKeywords.forEach((kw) => {
-    if (new RegExp(`\\b${kw}\\b`).test(lower)) {
-      result.objects.push(kw);
-    }
-  });
-
-  // Time of day heuristics - be more specific to avoid false positives
-  // Look for explicit time of day phrases, not just color descriptors like "dark"
-  if (/\b(morning|dawn|sunrise|early morning|in the morning)\b/.test(lower)) {
-    result.timeOfDay = 'morning';
-  } else if (/\b(afternoon|midday|noon|mid-day|in the afternoon)\b/.test(lower)) {
-    result.timeOfDay = 'afternoon';
-  } else if (/\b(evening|dusk|sunset|twilight|in the evening)\b/.test(lower)) {
-    result.timeOfDay = 'evening';
-  } else if (/\b(night time|nighttime|at night|during the night|night scene)\b/.test(lower)) {
-    result.timeOfDay = 'night';
-  } else if (/\b(cloudy day|sunny day|clear day|overcast day|daytime|day time)\b/.test(lower)) {
-    result.timeOfDay = 'day';
-  }
-
-  // Weather heuristics
-  if (/rain|raining|wet|drizzle/.test(lower)) result.weather = 'rain';
-  else if (/snow|snowing/.test(lower)) result.weather = 'snow';
-  else if (/sunny|clear/.test(lower)) result.weather = 'clear';
-  else if (/cloud|overcast|cloudy/.test(lower)) result.weather = 'cloudy';
-
-  // Remove duplicates
-  result.objects = Array.from(new Set(result.objects));
-
-  return result;
-}
-
 class CameraAnalysisError extends Error {
   code: string;
 
@@ -598,25 +518,18 @@ class CameraAnalysisError extends Error {
   }
 }
 
-interface CameraAnalysisData {
+interface CameraSnapshot {
   deviceId: number;
   deviceName: string;
-  model: string;
-  cameraIP: string;
-  peopleCount: number;
-  people: string[];
-  objects: string[];
-  timeOfDay: string | null;
-  weather: string | null;
-  confidence: number | null;
-  rawAnalysisText: string;
+  image: { type: 'image'; data: string; mimeType: string };
 }
 
-interface CameraAnalysisEntry {
+interface CameraSnapshotEntry {
   success: boolean;
   code: string;
-  data: Partial<CameraAnalysisData> & { deviceId: number; deviceName: string };
+  data: { deviceId: number; deviceName: string };
   message?: string;
+  image?: CameraSnapshot['image'];
 }
 
 function parseIdList(value?: string | null) {
@@ -661,13 +574,12 @@ function cameraSkipReason(
   return null;
 }
 
-async function analyzeCameraDevicesWithConcurrency(
+async function captureCameraDevicesWithConcurrency(
   devices: FibaroDevice[],
-  options: { prompt: string; model: string; ollamaUrl: string },
   concurrency: number
-): Promise<CameraAnalysisEntry[]> {
+): Promise<CameraSnapshotEntry[]> {
   const normalizedConcurrency = Math.max(1, Math.min(concurrency, devices.length || 1));
-  const results: CameraAnalysisEntry[] = [];
+  const results: CameraSnapshotEntry[] = new Array(devices.length);
   let index = 0;
 
   async function worker() {
@@ -679,23 +591,28 @@ async function analyzeCameraDevicesWithConcurrency(
       const device = devices[currentIndex];
 
       try {
-        const { structured } = await analyzeCameraDevice(device, options);
-        results.push({ success: true, code: 'OK', data: structured });
-      } catch (error: any) {
+        const snapshot = await captureCameraSnapshot(device);
+        results[currentIndex] = {
+          success: true,
+          code: 'SNAPSHOT_READY',
+          data: { deviceId: snapshot.deviceId, deviceName: snapshot.deviceName },
+          image: snapshot.image,
+        };
+      } catch (error: unknown) {
         if (error instanceof CameraAnalysisError) {
-          results.push({
+          results[currentIndex] = {
             success: false,
             code: error.code,
             message: error.message,
             data: { deviceId: device.id, deviceName: device.name },
-          });
+          };
         } else {
-          results.push({
+          results[currentIndex] = {
             success: false,
             code: 'UNKNOWN_CAMERA_ERROR',
-            message: error?.message || String(error),
+            message: error instanceof Error ? error.message : String(error),
             data: { deviceId: device.id, deviceName: device.name },
-          });
+          };
         }
       }
     }
@@ -708,11 +625,7 @@ async function analyzeCameraDevicesWithConcurrency(
   return results;
 }
 
-async function analyzeCameraDevice(
-  device: FibaroDevice,
-  options: { prompt: string; model: string; ollamaUrl: string }
-): Promise<{ structured: CameraAnalysisData; rawText: string }> {
-  const { prompt, model, ollamaUrl } = options;
+async function captureCameraSnapshot(device: FibaroDevice): Promise<CameraSnapshot> {
   const cameraType = (device.type || '').toLowerCase();
 
   if (!cameraType.includes('camera')) {
@@ -741,14 +654,8 @@ async function analyzeCameraDevice(
   const password = properties.password || '';
   const useHttps = (properties.httpsEnabled || 'false').toLowerCase() === 'true';
   const protocol = useHttps ? 'https' : 'http';
-  const maskedPassword = '*'.repeat(password.length);
-  const cameraUrl = `${protocol}://${username}:${password}@${ip}${jpgPath}`;
-  const maskedCameraUrl = `${protocol}://${username}:${maskedPassword}@${ip}${jpgPath}`;
-
-  console.error(`Camera ${device.id} properties IP=${ip}`);
+  const cameraUrl = `${protocol}://${ip}${jpgPath}`;
   console.error(`Fetching snapshot from camera ${device.id} at ${ip}...`);
-  console.error(`Camera URL: ${maskedCameraUrl}`);
-  console.error(`Ollama URL: ${ollamaUrl}`);
 
   // Retry logic for snapshot fetching
   let snapshotResponse;
@@ -760,7 +667,8 @@ async function analyzeCameraDevice(
       console.error(`Snapshot attempt ${attempt}/${maxRetries} for camera ${device.id}...`);
       snapshotResponse = await axios.get(cameraUrl, {
         responseType: 'arraybuffer',
-        timeout: 30000, // Increased from 10s to 30s
+        timeout: 30000,
+        auth: { username, password },
       });
       console.error(`Snapshot successfully fetched for camera ${device.id}`);
       break; // Success, exit retry loop
@@ -798,98 +706,25 @@ async function analyzeCameraDevice(
     );
   }
 
-  const imageBase64 = Buffer.from(snapshotResponse.data).toString('base64');
-
-  console.error(`Snapshot captured, analyzing with Ollama...`);
-
-  const ollamaPayload = {
-    model,
-    prompt,
-    images: [imageBase64],
-    stream: false,
-  };
-
-  // Retry logic for Ollama analysis
-  let ollamaResponse;
-  const maxOllamaRetries = 2;
-  let lastOllamaError: any;
-  
-  for (let attempt = 1; attempt <= maxOllamaRetries; attempt++) {
-    try {
-      console.error(`Ollama analysis attempt ${attempt}/${maxOllamaRetries} for camera ${device.id}...`);
-      ollamaResponse = await axios.post(`${ollamaUrl}/api/generate`, ollamaPayload, {
-        timeout: 180000, // Increased from 120s to 180s (3 minutes)
-      });
-      console.error(`Ollama analysis completed for camera ${device.id}`);
-      break; // Success, exit retry loop
-    } catch (error: any) {
-      lastOllamaError = error;
-      const message = error?.message || String(error);
-      console.error(`Ollama attempt ${attempt} failed for camera ${device.id}: ${message}`);
-      
-      // Don't retry connection errors
-      if (error?.code === 'ECONNREFUSED' || message.includes('ECONNREFUSED')) {
-        throw new CameraAnalysisError(
-          'OLLAMA_UNAVAILABLE',
-          `Could not connect to Ollama at ${ollamaUrl}. Ensure the service is running and the model '${model}' is installed.`
-        );
-      }
-      if (error?.code === 'ENOTFOUND' || message.includes('ENOTFOUND')) {
-        throw new CameraAnalysisError(
-          'OLLAMA_UNAVAILABLE',
-          `Could not resolve Ollama host at ${ollamaUrl}. Check the OLLAMA_URL setting.`
-        );
-      }
-      
-      // Handle non-timeout errors immediately
-      if (error?.response) {
-        const status = error.response.status;
-        const data = typeof error.response.data === 'string' ? error.response.data : JSON.stringify(error.response.data);
-        throw new CameraAnalysisError(
-          'OLLAMA_ERROR',
-          `Ollama responded with status ${status}: ${data}`
-        );
-      }
-      
-      // Retry on timeout
-      if (attempt < maxOllamaRetries && error?.code === 'ETIMEDOUT') {
-        const delayMs = 5000; // 5 second delay before retry
-        console.error(`Waiting ${delayMs}ms before Ollama retry...`);
-        await new Promise(resolve => setTimeout(resolve, delayMs));
-      }
-    }
-  }
-  
-  if (!ollamaResponse) {
-    if (lastOllamaError?.code === 'ETIMEDOUT') {
-      throw new CameraAnalysisError(
-        'TIMEOUT',
-        `Ollama analysis timed out after ${maxOllamaRetries} attempts.`
-      );
-    }
-    throw new CameraAnalysisError(
-      'UNKNOWN_CAMERA_ERROR',
-      `Error analyzing camera snapshot after ${maxOllamaRetries} attempts: ${lastOllamaError?.message || String(lastOllamaError)}`
-    );
+  const image = Buffer.from(snapshotResponse.data);
+  let mimeType: string;
+  if (image.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) {
+    mimeType = 'image/jpeg';
+  } else if (image.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    mimeType = 'image/png';
+  } else if (image.subarray(0, 6).toString('ascii') === 'GIF87a' || image.subarray(0, 6).toString('ascii') === 'GIF89a') {
+    mimeType = 'image/gif';
+  } else if (image.subarray(0, 4).toString('ascii') === 'RIFF' && image.subarray(8, 12).toString('ascii') === 'WEBP') {
+    mimeType = 'image/webp';
+  } else {
+    throw new CameraAnalysisError('INVALID_SNAPSHOT', `Camera ${device.id} did not return a supported image.`);
   }
 
-  const analysis = ollamaResponse.data.response || 'No response from Ollama';
-  const heur = parseCameraAnalysis(analysis);
-  const structured: CameraAnalysisData = {
+  return {
     deviceId: device.id,
     deviceName: device.name,
-    model,
-    cameraIP: ip,
-    peopleCount: heur.peopleCount !== null ? heur.peopleCount : 0,
-    people: heur.people || [],
-    objects: heur.objects || [],
-    timeOfDay: heur.timeOfDay,
-    weather: heur.weather,
-    confidence: null,
-    rawAnalysisText: analysis,
+    image: { type: 'image', data: image.toString('base64'), mimeType },
   };
-
-  return { structured, rawText: analysis };
 }
 
 // Map Fibaro device types / icon names to simple categories
@@ -1169,10 +1004,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
 
     if (name === 'get_home_status') {
-      const model = process.env.HOME_STATUS_CAMERA_MODEL || 'llama3.2-vision';
-      const ollamaUrl = process.env.OLLAMA_URL || 'http://localhost:11434';
       const cameraPrompt =
-        'Provide a concise security-focused description of this camera image. Highlight people, vehicles, open gates/doors, and notable weather or lighting.';
+        'Analyze the following camera snapshot. Describe visible people, vehicles, open gates or doors, and notable weather or lighting. Do not infer motion from a single image.';
 
       const [status, devices] = await Promise.all([
         fibaroClient.getHomeStatus(),
@@ -1181,7 +1014,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       const includeSet = parseIdList(process.env.HOME_STATUS_CAMERA_INCLUDE || null);
       const excludeSet = parseIdList(process.env.HOME_STATUS_CAMERA_EXCLUDE || null);
-      const cameraAnalyses: CameraAnalysisEntry[] = [];
+      const cameraSnapshots: CameraSnapshotEntry[] = [];
       const analyzableCameras: FibaroDevice[] = [];
 
       devices.forEach((device) => {
@@ -1191,7 +1024,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
         const skipReason = cameraSkipReason(device, includeSet, excludeSet);
         if (skipReason) {
-          cameraAnalyses.push({
+          cameraSnapshots.push({
             success: false,
             code: 'CAMERA_SKIPPED',
             message: skipReason,
@@ -1206,22 +1039,21 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         analyzableCameras.push(device);
       });
 
-      console.error(`Analyzing ${analyzableCameras.length} cameras for home status (skipped ${cameraAnalyses.length}).`);
+      console.error(`Fetching ${analyzableCameras.length} camera snapshots for home status (skipped ${cameraSnapshots.length}).`);
 
       const requestedConcurrency = parseInt(process.env.HOME_STATUS_CAMERA_CONCURRENCY || '0', 10);
       const effectiveConcurrency = requestedConcurrency > 0 ? requestedConcurrency : analyzableCameras.length || 1;
-      const analyzedResults: CameraAnalysisEntry[] = analyzableCameras.length
-        ? await analyzeCameraDevicesWithConcurrency(
+      const snapshots: CameraSnapshotEntry[] = analyzableCameras.length
+        ? await captureCameraDevicesWithConcurrency(
             analyzableCameras,
-            { prompt: cameraPrompt, model, ollamaUrl },
             effectiveConcurrency
           )
         : [];
 
-      cameraAnalyses.push(...analyzedResults);
+      cameraSnapshots.push(...snapshots);
 
-      const successCount = cameraAnalyses.filter((c) => c.success).length;
-      const totalCameras = cameraAnalyses.length;
+      const successCount = cameraSnapshots.filter((c) => c.success).length;
+      const totalCameras = cameraSnapshots.length;
       const weatherSummary = status.weather
         ? status.weather.ConditionName || status.weather.condition || status.weather.weatherCondition || 'Unknown'
         : 'Unknown';
@@ -1237,24 +1069,19 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             : 'N/A'
         }`,
         totalCameras > 0
-          ? `Camera snapshots analyzed: ${successCount}/${totalCameras}`
-          : 'Camera snapshots analyzed: 0 (no cameras detected)',
+          ? `Camera snapshots returned for client-side analysis: ${successCount}/${totalCameras}`
+          : 'Camera snapshots returned: 0 (no cameras detected)',
       ];
 
-      if (cameraAnalyses.length > 0) {
-        summaryLines.push('\nCamera Highlights:');
-        cameraAnalyses.forEach((entry) => {
+      if (cameraSnapshots.length > 0) {
+        summaryLines.push('\nCamera snapshot status:');
+        cameraSnapshots.forEach((entry) => {
           const cameraLabel = `${entry.data.deviceName} (#${entry.data.deviceId})`;
-          if (entry.success && entry.data.rawAnalysisText) {
-            const data = entry.data as CameraAnalysisData;
-            const peopleText = data.peopleCount && data.peopleCount > 0 ? `${data.peopleCount} person(er)` : 'ingen personer';
-            const objectText = data.objects && data.objects.length > 0 ? data.objects.join(', ') : 'ingen spesifikke objekter';
-            const weatherText = data.weather ? `, vær: ${data.weather}` : '';
-            const timeText = data.timeOfDay ? `, tid: ${data.timeOfDay}` : '';
-            summaryLines.push(`- ${cameraLabel}: ${peopleText}, objekter: ${objectText}${weatherText}${timeText}.`);
+          if (entry.success) {
+            summaryLines.push(`- ${cameraLabel}: snapshot ready for client analysis.`);
           } else {
             summaryLines.push(
-              `- ${cameraLabel}: kunne ikke analyseres (${entry.code}${entry.message ? ` - ${entry.message}` : ''}).`
+              `- ${cameraLabel}: snapshot unavailable (${entry.code}${entry.message ? ` - ${entry.message}` : ''}).`
             );
           }
         });
@@ -1262,8 +1089,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       const enrichedStatus = {
         ...status,
-        cameraAnalyses,
-        cameraModel: model,
+        cameraSnapshots: cameraSnapshots.map(({ image, ...entry }) => entry),
       };
 
       return {
@@ -1272,6 +1098,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             type: 'text',
             text: summaryLines.join('\n'),
           },
+          ...cameraSnapshots.flatMap((entry) => entry.image ? [
+            {
+              type: 'text' as const,
+              text: `Camera ${entry.data.deviceName} (#${entry.data.deviceId}): ${cameraPrompt}`,
+            },
+            entry.image,
+          ] : []),
         ],
         structuredContent: buildJsonContent(enrichedStatus),
       };
@@ -1478,30 +1311,26 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const prompt =
         (args.prompt as string) ||
         'Describe what you see in this image in detail. Include any people, objects, buildings, landscape features, time of day, and weather conditions.';
-      const model = (args.model as string) || 'llama3.2-vision';
-      const ollamaUrl = process.env.OLLAMA_URL || 'http://localhost:11434';
 
       try {
+        if (args.model !== undefined) {
+          throw new CameraAnalysisError('UNSUPPORTED_MODEL', 'Select the vision model in the MCP client; the model argument is no longer supported.');
+        }
         const device = await fibaroClient.getDevice(deviceId);
-        const { structured, rawText } = await analyzeCameraDevice(device, {
-          prompt,
-          model,
-          ollamaUrl,
-        });
+        const snapshot = await captureCameraSnapshot(device);
         return {
           content: [
             {
               type: 'text',
-              text:
-                `Camera Analysis for Device ${deviceId} (${device.name}):\n` +
-                `${'='.repeat(60)}\n` +
-                `Camera IP: ${structured.cameraIP}\n` +
-                `Model: ${model}\n` +
-                `${'='.repeat(60)}\n\n` +
-                `${rawText}`,
+              text: `Camera ${device.name} (#${deviceId}). Analyze this snapshot: ${prompt}`,
             },
+            snapshot.image,
           ],
-          structuredContent: buildJsonContent({ success: true, code: 'OK', data: structured }),
+          structuredContent: buildJsonContent({
+            deviceId: snapshot.deviceId,
+            deviceName: snapshot.deviceName,
+            status: 'SNAPSHOT_READY',
+          }),
         };
       } catch (error: any) {
         if (error instanceof CameraAnalysisError) {

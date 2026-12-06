@@ -30,7 +30,6 @@ GitHub Copilot MCP-konfigurasjonen ligger i VS Code settings:
         "FIBARO_USERNAME": "admin",
         "FIBARO_PASSWORD": "your_password",
         "FIBARO_USE_HTTPS": "false",
-        "OLLAMA_URL": "http://localhost:11434",
         "HOME_STATUS_CAMERA_CONCURRENCY": "2",
         "HOME_STATUS_CAMERA_INCLUDE": "87,342,176"
       }
@@ -47,13 +46,13 @@ Erstatt følgende verdier med dine egne:
 
 ### AI og Kamera Konfigurasjon (Valgfritt)
 
-For å aktivere AI-analyse av kameraer i `get_home_status`:
+`get_home_status` returnerer kamerabilder til MCP-klienten for analyse med en
+bildestøttende modell. Bildene kan sendes til modellens leverandør.
 
-- `OLLAMA_URL` - URL til din lokale Ollama instans (default: `http://localhost:11434`)
-- `HOME_STATUS_CAMERA_CONCURRENCY` - Antall kameraer som analyseres samtidig (default: `2`). Senk denne hvis du opplever timeouts.
+- `HOME_STATUS_CAMERA_CONCURRENCY` - Antall kamerabilder som hentes samtidig (default: alle tilgjengelige kameraer). Senk denne hvis du opplever timeouts.
 - `HOME_STATUS_CAMERA_INCLUDE` - Komma-separert liste av kamera-IDer som *skal* analyseres. Hvis satt, analyseres *kun* disse.
 - `HOME_STATUS_CAMERA_EXCLUDE` - Komma-separert liste av kamera-IDer som *ikke* skal analyseres.
-- `HOME_STATUS_TEST_TIMEOUT` - Timeout i millisekunder for hver kamera-analyse (default: `30000`).
+- `HOME_STATUS_TEST_TIMEOUT` - Timeout i millisekunder for testskriptet for hjemmestatus (default: `180000`).
 
 > **Note:** Serveren installeres automatisk via npx første gang du bruker den. Ingen manuell installasjon nødvendig!
 
@@ -126,5 +125,5 @@ GitHub Copilot vil da bruke MCP serveren til å kommunisere med din Fibaro Home 
 
 - [README.md](README.md) - Hovedoversikt over prosjektet
 - [QUICKSTART.md](QUICKSTART.md) - Kom i gang på 5 minutter
-- [CAMERA_ANALYSIS.md](CAMERA_ANALYSIS.md) - Kamera AI-analyse med Ollama
+- [CAMERA_ANALYSIS.md](CAMERA_ANALYSIS.md) - Kamerabilder og analyse med klientens modell
 

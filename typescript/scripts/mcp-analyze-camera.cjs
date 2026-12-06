@@ -15,7 +15,6 @@ async function main() {
     FIBARO_USERNAME: process.env.FIBARO_USERNAME || '',
     FIBARO_PASSWORD: process.env.FIBARO_PASSWORD || '',
     FIBARO_USE_HTTPS: process.env.FIBARO_USE_HTTPS || 'false',
-    OLLAMA_URL: process.env.OLLAMA_URL || 'http://localhost:11434',
   };
 
   const clientInfo = { name: 'mcp-analyze-camera', version: '0.1.0' };
@@ -48,7 +47,7 @@ async function main() {
     if (res.content) {
       for (const part of res.content) {
         if (part.type === 'text') console.log('[text]', part.text);
-        if (part.type === 'image') console.log('[image]', part.url || part.description || '<image>');
+        if (part.type === 'image') console.log('[image]', part.mimeType, '(client model analysis required)');
         if (part.type === 'resource') console.log('[resource]', part.title || JSON.stringify(part, null, 2));
       }
     }

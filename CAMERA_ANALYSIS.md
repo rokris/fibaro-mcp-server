@@ -1,238 +1,57 @@
-# Camera Analysis with Ollama Vision
+# Camera snapshots and vision analysis
 
-The Fibaro MCP server includes integrated AI vision analysis for IP cameras using local Ollama models.
+The Fibaro MCP server returns camera snapshots to the MCP client. The client
+and its selected vision-capable model are responsible for interpreting them;
+the server does not run Ollama or choose the model.
 
-## Features
+## Requirements and privacy
 
-- 🎥 Capture snapshots from Fibaro IP cameras
-- 🤖 Analyze images using local Ollama vision models
-- 🔒 Completely private - no data sent to external services
-- 💰 No API costs - runs entirely locally
+- Configure the Fibaro connection and the camera's `ip`, `jpgPath`, username
+  and password in Home Center. The default snapshot path is `/image/jpeg.cgi`.
+- Use an MCP client that forwards image content to a vision-capable model.
+  Clients or models without image support cannot analyze the snapshots.
+- Snapshots are sent to the MCP client and may be sent to the model provider.
+  Check your client's privacy settings and policies before using this feature.
+  `get_home_status` captures all eligible cameras by default.
 
-## Prerequisites
+## Tools
 
-1. **Ollama installed and running**
-   ```bash
-   # Install Ollama (if not already installed)
-   # Visit: https://ollama.ai
-   
-   # Start Ollama service
-   ollama serve
-   ```
+- `analyze_camera_snapshot`: supply `device_id` and optionally `prompt`. The
+  response contains camera metadata, the prompt and an image content block.
+- `get_home_status`: returns home status and an image content block for each
+  eligible camera, with a preceding text block identifying the camera and
+  requesting a security-focused description.
 
-2. **Vision model installed**
-   ```bash
-   # Install llama3.2-vision (recommended)
-   ollama pull llama3.2-vision
-   
-   # Or install llava (alternative)
-   ollama pull llava
-   ```
+The server reports which snapshots were captured, skipped or failed. A
+successful capture is not an analysis: text descriptions depend on the client
+and model. A single snapshot cannot establish motion.
 
-3. **Fibaro MCP Server configured**
-   - See [VSCODE_CONFIG.md](VSCODE_CONFIG.md) for setup
-   - Ensure server is running with proper camera credentials
-
-## Usage
-
-### 1. Automatic Analysis in `get_home_status`
-
-The `get_home_status` tool now automatically includes AI analysis of your cameras. When you ask "Hvordan står det til hjemme?", the server will:
-
-1.  Fetch weather and device status from Fibaro.
-2.  Identify available cameras.
-3.  Filter cameras based on your configuration (see below).
-4.  Analyze snapshots from each camera using Ollama (concurrently).
-5.  Return a comprehensive status report including visual descriptions.
-
-### 2. Manual Analysis via `analyze_camera_snapshot`
-
-You can also analyze specific cameras on demand:
-
-**Parameters:**
-- `device_id` (required): The camera device ID from your Fibaro system
-- `prompt` (optional): Custom prompt for the vision model
-- `model` (optional): Ollama model name (default: `llama3.2-vision`)
-
-**Example queries in Copilot:**
-- "Analyze camera 87" (Garasjekamera)
-- "What do you see on camera 342?" (Hagekamera)
-- "Check camera 176 for any people" (Terrassekamera)
+For programmatic callers, home status now exposes `cameraSnapshots` instead of
+`cameraAnalyses` and `cameraModel`. It does not contain model-generated text or
+detected objects. `analyze_camera_snapshot` no longer accepts the `model`
+argument; select the model in the client instead.
 
 ## Configuration
-
-You can fine-tune the camera analysis behavior using environment variables in your MCP configuration:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `OLLAMA_URL` | URL to your local Ollama instance | `http://localhost:11434` |
-| `HOME_STATUS_CAMERA_CONCURRENCY` | Number of cameras to analyze in parallel. Lower this if you experience timeouts. | `2` |
-| `HOME_STATUS_CAMERA_INCLUDE` | Comma-separated list of camera IDs to include. If set, ONLY these cameras are analyzed. | (All enabled cameras) |
-| `HOME_STATUS_CAMERA_EXCLUDE` | Comma-separated list of camera IDs to skip. | (None) |
-| `HOME_STATUS_TEST_TIMEOUT` | Timeout (in ms) for each camera analysis request. | `30000` |
+| `HOME_STATUS_CAMERA_CONCURRENCY` | Maximum concurrent snapshot requests | All eligible cameras |
+| `HOME_STATUS_CAMERA_INCLUDE` | Comma-separated camera IDs to include | All eligible cameras |
+| `HOME_STATUS_CAMERA_EXCLUDE` | Comma-separated camera IDs to exclude | None |
 
-### Robustness & Error Handling
+Disabled, hidden, offline and unconfigured cameras are skipped in home status.
+Snapshot failures are reported per camera without preventing other snapshots
+or home status from being returned.
 
-- **Dynamic Filtering:** The server automatically skips cameras that are marked as `dead` (offline) or disabled in Fibaro.
-- **Concurrency Control:** To prevent overloading your local Ollama instance, requests are queued and processed in batches (controlled by `HOME_STATUS_CAMERA_CONCURRENCY`).
-- **Graceful Degradation:** If a camera fails to analyze (timeout or error), it is skipped, and the rest of the home status report is returned without interruption. The error will be noted in the response.
-- "Describe the scene at camera 341" (Inngangskamera)
-
-### Via Standalone Test Script
-
-You can test camera analysis directly:
-
-```bash
-cd typescript
-node test-camera.js
-```
-
-## Configuration
-
-### Ollama URL
-
-The default Ollama URL is `http://localhost:11434`. This is configured in the TypeScript server code.
-
-### Camera Requirements
-
-The camera device must have the following properties configured in Fibaro:
-- `ip`: Camera IP address
-- `jpgPath`: Path to JPEG snapshot endpoint (default: `/image/jpeg.cgi`)
-- `username`: Camera username (default: `admin`)
-- `password`: Camera password
-- `httpsEnabled`: Whether to use HTTPS (default: `false`)
-
-## Supported Camera Types
-
-- `com.fibaro.IPCameraDLinkDCS932L`
-- `com.fibaro.ipCamera`
-- Any Fibaro camera device with snapshot capability
-
-## Examples
-
-### Example 1: Check for visitors
-
-```
-User: "Check the entrance camera for any visitors"
-Copilot: [Fetches snapshot from camera 341, analyzes with Ollama]
-         "Camera Analysis shows the entrance area with good lighting.
-         No people visible. The path is clear with some landscaping
-         visible on both sides..."
-```
-
-### Example 2: Weather assessment
-
-```
-User: "What's the weather like according to the garden camera?"
-Copilot: [Analyzes camera 342]
-         "The image shows an overcast November day with gray skies.
-         Autumn foliage is visible with reddish-brown bushes. No
-         precipitation visible. Temperature appears cool based on
-         the lighting conditions..."
-```
-
-### Example 3: Security check
-
-```
-User: "Check all cameras for any unusual activity"
-Copilot: [Analyzes all camera devices sequentially]
-         "Camera 87 (Garage): Normal, no activity detected...
-          Camera 176 (Terrace): Clear view, no movement...
-          Camera 341 (Entrance): Pathway clear, no visitors...
-          Camera 342 (Garden): Peaceful scene, no unusual activity..."
-```
+The scripts `typescript/scripts/mcp-analyze-camera.cjs` and
+`typescript/scripts/mcp-get-home-status.cjs` can inspect the MCP response, but
+they do not analyze images themselves. `HOME_STATUS_TEST_TIMEOUT` controls the
+home-status script's request timeout, not the server's camera timeout.
 
 ## Troubleshooting
 
-### Error: "Could not connect to Ollama"
-- Ensure Ollama is running: `ollama serve`
-- Verify Ollama is accessible at `http://localhost:11434`
-- Verify the port is not blocked by firewall
-
-### Error: "Model not found"
-- Install the required model: `ollama pull llama3.2-vision`
-- Check available models: `ollama list`
-
-### Error: "Could not connect to camera"
-- Verify camera IP address is correct
-- Check camera credentials (username/password)
-- Ensure camera is powered on and connected to network
-- Test camera URL manually in browser
-
-### Slow analysis
-- Vision models require significant computation
-- First run may take longer while model loads into memory
-- Consider using a smaller model like `llava:7b` for faster results
-- Ensure your system meets Ollama's requirements
-
-## Performance
-
-- **Model size**: llama3.2-vision (~7.8 GB)
-- **Analysis time**: 5-30 seconds depending on hardware
-- **Memory usage**: 4-8 GB RAM during analysis
-- **Best for**: Systems with dedicated GPU or Apple Silicon
-
-## Privacy & Security
-
-✅ All processing happens locally on your machine  
-✅ No images sent to external services  
-✅ No API keys or cloud services required  
-✅ Complete control over your camera data  
-
-## Advanced Usage
-
-### Custom Prompts
-
-Tailor the analysis to specific needs:
-
-- "Is there a car parked in the driveway?"
-- "How many people are visible in this image?"
-- "Describe the condition of the garden plants"
-- "Is the gate open or closed?"
-- "Based on the lighting, what time of day does this appear to be?"
-
-### Integration with TypeScript/Node.js
-
-```typescript
-import axios from 'axios';
-
-async function analyzeCameraSnapshot(
-  cameraUrl: string,
-  username: string,
-  password: string,
-  prompt: string = "Describe this image in detail"
-): Promise<string> {
-  // Fetch snapshot
-  const snapshotResponse = await axios.get(cameraUrl, {
-    auth: { username, password },
-    responseType: 'arraybuffer'
-  });
-  
-  const base64Image = Buffer.from(snapshotResponse.data).toString('base64');
-  
-  // Send to Ollama
-  const ollamaResponse = await axios.post('http://localhost:11434/api/generate', {
-    model: 'llama3.2-vision',
-    prompt: prompt,
-    images: [base64Image],
-    stream: false
-  });
-  
-  return ollamaResponse.data.response;
-}
-```
-
-## Future Enhancements
-
-Planned features:
-- [ ] Motion detection comparison between snapshots
-- [ ] Automatic alert generation for detected people/vehicles
-- [ ] Integration with Fibaro notification system
-- [ ] Multi-camera comparison analysis
-- [ ] Historical snapshot storage and comparison
-
-## Credits
-
-- Vision AI: [Ollama](https://ollama.ai)
-- Models: Llama 3.2 Vision, LLaVA
-- MCP Server: Fibaro Home Center 2 MCP Integration
+- Verify the camera address, credentials and snapshot path if capture fails.
+- An `INVALID_SNAPSHOT` error means the response was not a supported JPEG,
+  PNG, GIF or WebP image.
+- If an image is returned but not described, check that the MCP client passes
+  image content to the selected vision-capable model.

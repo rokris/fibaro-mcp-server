@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Check all cameras for unusual activity using MCP server
+ * Fetch camera snapshots using the MCP server
  */
 
 import { spawn } from 'child_process';
@@ -102,7 +102,7 @@ class MCPClient {
 }
 
 async function main() {
-  console.log('🎥 Checking all cameras for unusual activity...\n');
+  console.log('🎥 Fetching camera snapshots...\n');
   
   const client = new MCPClient();
   
@@ -110,82 +110,16 @@ async function main() {
     await client.start();
     console.log('✅ Connected to MCP server\n');
     
-    // Get home status which includes all camera analyses
-    console.log('📊 Fetching home status with camera analyses...\n');
+    console.log('📊 Fetching home status with camera snapshots...\n');
     const result = await client.callTool('get_home_status', {});
-    
-    if (result.content && result.content[0]) {
-      const responseText = result.content[0].text;
-      let content;
-      
-      try {
-        content = JSON.parse(responseText);
-      } catch (e) {
-        // Response is plain text, not JSON
-        console.log('='.repeat(70));
-        console.log('HOME STATUS REPORT');
-        console.log('='.repeat(70));
-        console.log(responseText);
-        console.log('='.repeat(70));
-        return;
-      }
-      
-      console.log('='.repeat(70));
-      console.log('HOME STATUS REPORT');
-      console.log('='.repeat(70));
-      console.log(content.data.summary);
-      console.log('\n' + '='.repeat(70));
-      console.log('CAMERA ANALYSES');
-      console.log('='.repeat(70) + '\n');
-      
-      if (content.data.cameraAnalyses && content.data.cameraAnalyses.length > 0) {
-        content.data.cameraAnalyses.forEach((analysis, index) => {
-          console.log(`\n📸 Camera ${index + 1}: ${analysis.data.deviceName} (ID: ${analysis.data.deviceId})`);
-          console.log('-'.repeat(70));
-          
-          if (analysis.success) {
-            console.log(`Status: ✅ Analysis successful`);
-            console.log(`IP: ${analysis.data.cameraIP}`);
-            console.log(`Model: ${analysis.data.model}`);
-            
-            if (analysis.data.peopleCount !== null && analysis.data.peopleCount > 0) {
-              console.log(`⚠️  PEOPLE DETECTED: ${analysis.data.peopleCount} person(s)`);
-            } else {
-              console.log(`People: None detected`);
-            }
-            
-            if (analysis.data.objects && analysis.data.objects.length > 0) {
-              console.log(`Objects: ${analysis.data.objects.join(', ')}`);
-            }
-            
-            if (analysis.data.weather) {
-              console.log(`Weather: ${analysis.data.weather}`);
-            }
-            
-            if (analysis.data.timeOfDay) {
-              console.log(`Time of day: ${analysis.data.timeOfDay}`);
-            }
-            
-            console.log(`\nDetailed Analysis:`);
-            console.log(analysis.data.rawAnalysisText);
-          } else {
-            console.log(`Status: ❌ ${analysis.code}`);
-            if (analysis.message) {
-              console.log(`Reason: ${analysis.message}`);
-            }
-          }
-        });
-      } else {
-        console.log('No cameras available for analysis.');
-      }
-      
-      console.log('\n' + '='.repeat(70));
-      console.log('✅ Camera check complete!');
-      console.log('='.repeat(70));
-      
-    } else {
-      console.error('❌ Unexpected response format');
+    if (result.isError) {
+      throw new Error(result.content?.[0]?.text || 'Home status failed');
     }
+    for (const part of result.content || []) {
+      if (part.type === 'text') console.log(part.text);
+      if (part.type === 'image') console.log(`[snapshot: ${part.mimeType}]`);
+    }
+    console.log('Snapshots require analysis by a vision-capable MCP client; this script does not analyze images.');
     
   } catch (error) {
     console.error(`❌ Error: ${error.message}`);

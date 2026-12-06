@@ -16,7 +16,7 @@ TypeScript/Node.js implementasjon av Model Context Protocol (MCP) server for Fib
 - ⚡ Energiforbruksovervåkning
 - 🌡️ Temperaturdata
 - 📍 Lokasjonsinformasjon
-- 🎥 **AI-drevet kameraanalyse** (via Ollama)
+- 🎥 **Kamerabilder for analyse med MCP-klientens bildestøttende modell**
 
 ## Installasjon
 
@@ -80,8 +80,7 @@ Legg til i `~/.vscode/mcp.json`:
       "env": {
         "FIBARO_URL": "http://192.168.1.100",
         "FIBARO_USERNAME": "admin",
-        "FIBARO_PASSWORD": "your_password",
-        "OLLAMA_URL": "http://localhost:11434"
+        "FIBARO_PASSWORD": "your_password"
       }
     }
   }
@@ -99,8 +98,7 @@ Legg til i `~/.vscode/mcp.json`:
       "env": {
         "FIBARO_URL": "http://192.168.1.100",
         "FIBARO_USERNAME": "admin",
-        "FIBARO_PASSWORD": "your_password",
-        "OLLAMA_URL": "http://localhost:11434"
+        "FIBARO_PASSWORD": "your_password"
       }
     }
   }
@@ -117,16 +115,16 @@ Legg til i `~/.vscode/mcp.json`:
 | `FIBARO_USERNAME` | Brukernavn | Ja | - |
 | `FIBARO_PASSWORD` | Passord | Ja | - |
 | `FIBARO_USE_HTTPS` | Bruk HTTPS (true/false) | Nei | `false` |
-| `OLLAMA_URL` | URL til lokal Ollama instans | Nei | `http://localhost:11434` |
-| `HOME_STATUS_CAMERA_CONCURRENCY` | Antall samtidige kamera-analyser | Nei | `2` |
+| `HOME_STATUS_CAMERA_CONCURRENCY` | Antall samtidige kamerabilder som hentes | Nei | Alle tilgjengelige |
 | `HOME_STATUS_CAMERA_INCLUDE` | Liste av kamera-IDer som skal analyseres | Nei | (Alle) |
 | `HOME_STATUS_CAMERA_EXCLUDE` | Liste av kamera-IDer som skal ekskluderes | Nei | (Ingen) |
-| `HOME_STATUS_TEST_TIMEOUT` | Timeout for kamera-analyse (ms) | Nei | `30000` |        "FIBARO_PASSWORD": "your_password"
-      }
-    }
-  }
-}
-```
+| `HOME_STATUS_TEST_TIMEOUT` | Timeout for testskriptet for hjemmestatus (ms) | Nei | `180000` |
+
+Kamerabilder sendes til MCP-klienten og kan sendes videre til modellens
+leverandør. Klienten og den valgte modellen må støtte bilder. Fra versjon 2
+returnerer `get_home_status` kamerabilder og `cameraSnapshots` i stedet for
+`cameraAnalyses` og `cameraModel`. `analyze_camera_snapshot` returnerer et
+bilde og støtter ikke lenger `model`-argumentet.
 
 ## MCP Tools
 
