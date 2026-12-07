@@ -34,33 +34,9 @@ node dist/test.js
 
 ## Konfigurasjon
 
-All konfigurasjon skjer via GitHub Copilot settings eller `~/.vscode/mcp.json`. Se [VSCODE_CONFIG.md](VSCODE_CONFIG.md) for detaljer.
-
-Eksempel konfigurasjon for GitHub Copilot (`~/Library/Application Support/Code/User/settings.json`):
-
-```json
-{
-  "github.copilot.chat.mcp.servers": {
-    "fibaro": {
-      "command": "npx",
-      "args": ["-y", "fibaro-mcp-server"],
-      "env": {
-        "FIBARO_HOST": "192.168.1.100",
-        "FIBARO_USERNAME": "admin",
-        "FIBARO_PASSWORD": "your_password",
-        "FIBARO_USE_HTTPS": "false"
-      }
-    }
-  }
-}
-}
-```
-
-Erstatt med dine verdier:
-- `FIBARO_HOST` - IP-adresse til din Fibaro Home Center 2 (f.eks. `192.168.1.100`)
-- `FIBARO_USERNAME` - Administrator brukernavn
-- `FIBARO_PASSWORD` - Administrator passord
-- `FIBARO_USE_HTTPS` - Sett til `"true"` hvis du bruker HTTPS
+Konfigurer serveren i VS Codes `mcp.json`. Se [VSCODE_CONFIG.md](VSCODE_CONFIG.md)
+for filplassering og oppsett. Bruk miljøvariabler eller konkrete verdier; ikke
+bruk `${input:...}`-variabler eller et `inputs`-felt.
 
 ## Test at det fungerer
 

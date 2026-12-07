@@ -1,35 +1,35 @@
 # VS Code Configuration (TypeScript Version)
 
-For å bruke TypeScript-versjonen av MCP serveren med GitHub Copilot i VS Code, må du legge til konfigurasjonen i VS Code settings.
+For å bruke TypeScript-versjonen av MCP-serveren med GitHub Copilot i VS Code,
+legg serveren til i VS Codes MCP-konfigurasjon.
 
 ## Konfigurasjonsfil lokasjon
 
 VS Code MCP-konfigurasjonen ligger i:
 
 ### macOS/Linux
-`~/.vscode/mcp.json`
+`~/Library/Application Support/Code/User/mcp.json` eller `.vscode/mcp.json` i et workspace
 
 ### Windows
-`%USERPROFILE%\.vscode\mcp.json`
+`%APPDATA%\Code\User\mcp.json` eller `.vscode/mcp.json` i et workspace
 
 ## Konfigurasjon
 
-### Alternativ 1: Direkte med miljøvariabler
+### Alternativ 1: Miljøvariabler
 
 Opprett eller rediger `mcp.json` filen med følgende innhold:
 
 ```json
 {
-  "mcpServers": {
-    "fibaro-home-center": {
-      "command": "node",
-      "args": [
-        "/full/path/to/fibaro-mcp/typescript/dist/index.js"
-      ],
+  "servers": {
+    "fibaro": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "fibaro-mcp-server"],
       "env": {
-        "FIBARO_HOST": "192.168.1.100",
-        "FIBARO_USERNAME": "admin",
-        "FIBARO_PASSWORD": "your_password",
+        "FIBARO_HOST": "${env:FIBARO_HOST}",
+        "FIBARO_USERNAME": "${env:FIBARO_USERNAME}",
+        "FIBARO_PASSWORD": "${env:FIBARO_PASSWORD}",
         "FIBARO_USE_HTTPS": "false"
       }
     }
@@ -37,11 +37,11 @@ Opprett eller rediger `mcp.json` filen med følgende innhold:
 }
 ```
 
-Erstatt følgende verdier med dine egne:
-- `FIBARO_HOST` - IP-adressen til din Fibaro Home Center 2
-- `FIBARO_USERNAME` - Brukernavn for Fibaro HC2
-- `FIBARO_PASSWORD` - Passord for Fibaro HC2
-- `FIBARO_USE_HTTPS` - Sett til `"true"` hvis du bruker HTTPS
+Sett `FIBARO_HOST`, `FIBARO_USERNAME` og `FIBARO_PASSWORD` i miljøet før du
+starter VS Code. Alternativt kan `${env:...}` erstattes med konkrete verdier.
+
+Ikke bruk `${input:...}`, `${command:...}` eller `inputs`; Copilot-harnessen
+støtter ikke disse variablene.
 
 **Merk:** Dette prosjektet bruker ikke `.env`-filer. All konfigurasjon skjer via `mcp.json`.
 
@@ -49,17 +49,18 @@ Erstatt følgende verdier med dine egne:
 
 ```json
 {
-  "mcpServers": {
-    "fibaro-home-center": {
+  "servers": {
+    "fibaro": {
+      "type": "stdio",
       "command": "npx",
       "args": [
         "-y",
         "fibaro-mcp-server"
       ],
       "env": {
-        "FIBARO_HOST": "192.168.1.100",
-        "FIBARO_USERNAME": "admin",
-        "FIBARO_PASSWORD": "your_password",
+        "FIBARO_HOST": "${env:FIBARO_HOST}",
+        "FIBARO_USERNAME": "${env:FIBARO_USERNAME}",
+        "FIBARO_PASSWORD": "${env:FIBARO_PASSWORD}",
         "FIBARO_USE_HTTPS": "false"
       }
     }
@@ -80,8 +81,8 @@ npm run build
 ## Aktivering i VS Code
 
 1. Sørg for at Node.js er installert (versjon 18 eller nyere)
-2. Restart VS Code etter å ha opprettet `mcp.json` filen
-3. MCP-serveren vil automatisk starte når du bruker GitHub Copilot Chat
+2. Kjør **MCP: List Servers** fra Command Palette og start `fibaro`
+3. Bruk MCP-serveren fra GitHub Copilot Chat
 
 ## Verifikasjon
 

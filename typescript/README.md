@@ -29,7 +29,9 @@ npm install
 
 ### 2. Konfigurer miljøvariabler
 
-All konfigurasjon skjer via `~/.vscode/mcp.json`. Dette prosjektet bruker ikke `.env`-filer.
+VS Code MCP-konfigurasjon ligger vanligvis i
+`~/Library/Application Support/Code/User/mcp.json` på macOS. Dette prosjektet
+bruker ikke `.env`-filer.
 
 Se [VSCODE_CONFIG.md](./VSCODE_CONFIG.md) for detaljert konfigurering av MCP-server i VS Code.
 
@@ -69,23 +71,28 @@ Legg til i `~/Library/Application Support/Claude/claude_desktop_config.json` (ma
 
 ### Bruk med VS Code
 
-Legg til i `~/.vscode/mcp.json`:
+Legg til serveren i VS Codes `mcp.json`:
 
 ```json
 {
-  "mcpServers": {
-    "fibaro-home-center": {
-      "command": "node",
-      "args": ["/full/path/to/fibaro-mcp/typescript/dist/index.js"],
+  "servers": {
+    "fibaro": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "fibaro-mcp-server"],
       "env": {
-        "FIBARO_URL": "http://192.168.1.100",
-        "FIBARO_USERNAME": "admin",
-        "FIBARO_PASSWORD": "your_password"
+        "FIBARO_URL": "${env:FIBARO_URL}",
+        "FIBARO_USERNAME": "${env:FIBARO_USERNAME}",
+        "FIBARO_PASSWORD": "${env:FIBARO_PASSWORD}"
       }
     }
   }
 }
 ```
+
+Sett miljøvariablene før du starter VS Code, eller erstatt `${env:...}` med
+konkrete verdier. Ikke bruk `inputs` eller `${input:...}`/`${command:...}`;
+Copilot-harnessen støtter ikke slike variabler.
 
 ### Bruk via npx (etter publisering til npm)
 

@@ -4,7 +4,7 @@ En Model Context Protocol (MCP) server for integrasjon med Fibaro Home Center 2.
 
 Bygget med **TypeScript/Node.js** for moderne npx-støtte og enkel installasjon.
 
-<a href="https://insiders.vscode.dev/redirect/mcp/install?name=fibaro&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22fibaro-mcp-server%22%5D%2C%22env%22%3A%7B%22FIBARO_URL%22%3A%22%24%7Binput%3Afibaro_url%7D%22%2C%22FIBARO_USERNAME%22%3A%22%24%7Binput%3Afibaro_username%7D%22%2C%22FIBARO_PASSWORD%22%3A%22%24%7Binput%3Afibaro_password%7D%22%7D%7D&inputs=%5B%7B%22id%22%3A%22fibaro_url%22%2C%22type%22%3A%22promptString%22%2C%22description%22%3A%22Fibaro%20Home%20Center%202%20URL%20(e.g.%20http%3A%2F%2F192.168.1.100)%22%7D%2C%7B%22id%22%3A%22fibaro_username%22%2C%22type%22%3A%22promptString%22%2C%22description%22%3A%22Fibaro%20username%22%7D%2C%7B%22id%22%3A%22fibaro_password%22%2C%22type%22%3A%22promptString%22%2C%22description%22%3A%22Fibaro%20password%22%2C%22password%22%3Atrue%7D%5D">
+<a href="https://insiders.vscode.dev/redirect/mcp/install?name=fibaro&amp;config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22fibaro-mcp-server%22%5D%2C%22env%22%3A%7B%22FIBARO_URL%22%3A%22%24%7Benv%3AFIBARO_URL%7D%22%2C%22FIBARO_USERNAME%22%3A%22%24%7Benv%3AFIBARO_USERNAME%7D%22%2C%22FIBARO_PASSWORD%22%3A%22%24%7Benv%3AFIBARO_PASSWORD%7D%22%7D%7D">
   <img src="https://img.shields.io/badge/Install-Fibaro%20MCP%20Server-blue?style=for-the-badge&logo=visual-studio-code" alt="Install Fibaro MCP Server" />
 </a>
 
@@ -12,11 +12,13 @@ Bygget med **TypeScript/Node.js** for moderne npx-støtte og enkel installasjon.
 
 ### Via VS Code (Ett klikk)
 
-<a href="https://insiders.vscode.dev/redirect/mcp/install?name=fibaro&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22fibaro-mcp-server%22%5D%2C%22env%22%3A%7B%22FIBARO_URL%22%3A%22%24%7Binput%3Afibaro_url%7D%22%2C%22FIBARO_USERNAME%22%3A%22%24%7Binput%3Afibaro_username%7D%22%2C%22FIBARO_PASSWORD%22%3A%22%24%7Binput%3Afibaro_password%7D%22%7D%7D&inputs=%5B%7B%22id%22%3A%22fibaro_url%22%2C%22type%22%3A%22promptString%22%2C%22description%22%3A%22Fibaro%20Home%20Center%202%20URL%20(e.g.%20http%3A%2F%2F192.168.1.100)%22%7D%2C%7B%22id%22%3A%22fibaro_username%22%2C%22type%22%3A%22promptString%22%2C%22description%22%3A%22Fibaro%20username%22%7D%2C%7B%22id%22%3A%22fibaro_password%22%2C%22type%22%3A%22promptString%22%2C%22description%22%3A%22Fibaro%20password%22%2C%22password%22%3Atrue%7D%5D">
+<a href="https://insiders.vscode.dev/redirect/mcp/install?name=fibaro&amp;config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22fibaro-mcp-server%22%5D%2C%22env%22%3A%7B%22FIBARO_URL%22%3A%22%24%7Benv%3AFIBARO_URL%7D%22%2C%22FIBARO_USERNAME%22%3A%22%24%7Benv%3AFIBARO_USERNAME%7D%22%2C%22FIBARO_PASSWORD%22%3A%22%24%7Benv%3AFIBARO_PASSWORD%7D%22%7D%7D">
   <img src="https://img.shields.io/badge/Install-Fibaro%20MCP%20Server-blue?style=for-the-badge&logo=visual-studio-code" alt="Install Fibaro MCP Server" />
 </a>
 
-Klikk på knappen over for å installere direkte i VS Code - den enkleste måten!
+Klikk på knappen over for å installere direkte i VS Code. Før du starter VS Code,
+sett `FIBARO_URL`, `FIBARO_USERNAME` og `FIBARO_PASSWORD` i miljøet. Alternativt
+kan du erstatte `${env:...}`-referansene i MCP-konfigurasjonen med konkrete verdier.
 
 ### Via npm
 
